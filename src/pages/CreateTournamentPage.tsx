@@ -55,10 +55,13 @@ function initialTournamentForm(source: Tournament | null): TournamentFormValues 
   };
 }
 
-function normalizeMaxSets(value: string): number {
-  const parsed = Number.parseInt(value, 10);
-  if (!Number.isFinite(parsed)) return DEFAULT_MAX_SETS;
-  return Math.max(1, parsed);
+/** Number inputs are normalized on blur and submit, never per keystroke, so multi-digit values can be typed. */
+function normalizeMaxSets(value: number): number {
+  return Number.isFinite(value) ? Math.max(1, Math.trunc(value)) : DEFAULT_MAX_SETS;
+}
+
+function clampRounds(value: number, min: number, max: number): number {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.trunc(value))) : min;
 }
 
 export const CreateTournamentPage = (): ReactElement => {
@@ -99,18 +102,16 @@ export const CreateTournamentPage = (): ReactElement => {
   const bracketType = useWatch({ control, name: 'bracketType' });
   const useElo = useWatch({ control, name: 'useElo' });
   const groupCount = useWatch({ control, name: 'groupCount' });
-  const swissRounds = useWatch({ control, name: 'swissRounds' });
 
   const participantCount = participants.length;
   const swissMinRounds = participantCount >= 2 ? computeMinTotalRounds(participantCount) : 1;
   const swissRoundRobinMax = participantCount % 2 === 0 ? participantCount - 1 : participantCount;
   const swissMaxRounds = participantCount >= 2 ? swissRoundRobinMax : 1;
 
+  // Keeps the round count valid when the participant count changes the allowed range.
   useEffect(() => {
-    if (format === Format.SWISS && (swissRounds < swissMinRounds || swissRounds > swissMaxRounds)) {
-      setValue('swissRounds', swissMinRounds);
-    }
-  }, [participantCount, format, swissMinRounds, swissMaxRounds, swissRounds, setValue]);
+    if (format === Format.SWISS) setValue('swissRounds', clampRounds(getValues('swissRounds'), swissMinRounds, swissMaxRounds));
+  }, [format, swissMinRounds, swissMaxRounds, getValues, setValue]);
 
   const groups = getPreparationGroups(draft, format, groupCount);
 
@@ -210,9 +211,9 @@ export const CreateTournamentPage = (): ReactElement => {
       })),
       ...serializeTournamentPreparation(draft, data.format, data.groupCount),
       scoringMode: data.scoringMode,
-      maxSets: data.maxSets,
-      groupStageMaxSets: data.groupStageMaxSets,
-      bracketMaxSets: data.bracketMaxSets,
+      maxSets: normalizeMaxSets(data.maxSets),
+      groupStageMaxSets: normalizeMaxSets(data.groupStageMaxSets),
+      bracketMaxSets: normalizeMaxSets(data.bracketMaxSets),
     };
     if (data.format === Format.GROUPS_TO_BRACKET) {
       req.groupCount = data.groupCount;
@@ -221,7 +222,7 @@ export const CreateTournamentPage = (): ReactElement => {
       req.bracketType = data.bracketType;
     }
     if (data.format === Format.SWISS) {
-      req.swissRounds = data.swissRounds;
+      req.swissRounds = clampRounds(data.swissRounds, swissMinRounds, swissMaxRounds);
     }
     void createTournamentApi(req)
       .then((created) => {
@@ -319,7 +320,7 @@ export const CreateTournamentPage = (): ReactElement => {
                     className="w-24"
                     {...register('maxSets', {
                       valueAsNumber: true,
-                      onChange: (e: ChangeEvent<HTMLInputElement>) => { setValue('maxSets', normalizeMaxSets(e.target.value)); },
+                      onBlur: () => { setValue('maxSets', normalizeMaxSets(getValues('maxSets'))); },
                     })}
                   />
                 </div>
@@ -336,8 +337,7 @@ export const CreateTournamentPage = (): ReactElement => {
                       className="w-24"
                       {...register('swissRounds', {
                         valueAsNumber: true,
-                        min: swissMinRounds,
-                        max: swissMaxRounds,
+                        onBlur: () => { setValue('swissRounds', clampRounds(getValues('swissRounds'), swissMinRounds, swissMaxRounds)); },
                       })}
                     />
                     <p className="text-xs text-[var(--color-muted)] mt-1">
@@ -363,7 +363,7 @@ export const CreateTournamentPage = (): ReactElement => {
                       className="mt-1 w-24 h-8 px-2 py-1"
                       {...register('groupStageMaxSets', {
                         valueAsNumber: true,
-                        onChange: (e: ChangeEvent<HTMLInputElement>) => { setValue('groupStageMaxSets', normalizeMaxSets(e.target.value)); },
+                        onBlur: () => { setValue('groupStageMaxSets', normalizeMaxSets(getValues('groupStageMaxSets'))); },
                       })}
                     />
                   </Label>
@@ -376,7 +376,7 @@ export const CreateTournamentPage = (): ReactElement => {
                       className="mt-1 w-24 h-8 px-2 py-1"
                       {...register('bracketMaxSets', {
                         valueAsNumber: true,
-                        onChange: (e: ChangeEvent<HTMLInputElement>) => { setValue('bracketMaxSets', normalizeMaxSets(e.target.value)); },
+                        onBlur: () => { setValue('bracketMaxSets', normalizeMaxSets(getValues('bracketMaxSets'))); },
                       })}
                     />
                   </Label>
