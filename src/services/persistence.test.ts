@@ -245,6 +245,36 @@ describe('persistent tournament operations', () => {
     expect(replayedFinal.winnerId).toBeNull();
   });
 
+  it('reseeds playoffs when a same-winner group correction flips the tiebreak', async () => {
+    let tournament = await createTournament({
+      name: 'Tiebreak reseed', format: Format.GROUPS_TO_BRACKET,
+      players: names.slice(0, 3), groupCount: 1, qualifiers: [2], scoringMode: ScoreMode.SETS,
+    });
+    if (tournament.format !== Format.GROUPS_TO_BRACKET) throw new Error('Wrong format');
+    const group = tournament.groupStage.groups[0]!;
+    const [a = '', b = '', c = ''] = group.playerIds;
+    const matches = group.schedule.rounds.flatMap((round) => round.matches);
+    // Scores a winner-loser result in the match between the two players.
+    const score = (winner: string, loser: string, sets: [number, number]): ReturnType<typeof recordScore> => {
+      const match = matches.find((m) => [m.player1Id, m.player2Id].includes(winner) && [m.player1Id, m.player2Id].includes(loser))!;
+      return recordScore(tournament.id, match.id, [match.player1Id === winner ? sets : [sets[1], sets[0]]], false, group.id);
+    };
+    // A three-way cycle on wins, so set difference decides: A +2, B 0, C -2.
+    await score(a, b, [3, 0]);
+    await score(b, c, [3, 0]);
+    await score(c, a, [3, 2]);
+    tournament = await generatePlayoffs(tournament.id);
+    if (tournament.format !== Format.GROUPS_TO_BRACKET) throw new Error('Wrong format');
+    const seeded = tournament.groupStagePlayoffs!.mainBracket!.rounds[0]![0]!;
+    expect([seeded.player1Id, seeded.player2Id]).toContain(b);
+    // Same winner, narrower margin: B drops to -2 and C rises to 0.
+    const corrected = await score(b, c, [3, 2]);
+    if (corrected.format !== Format.GROUPS_TO_BRACKET) throw new Error('Wrong format');
+    const reseeded = corrected.groupStagePlayoffs!.mainBracket!.rounds[0]![0]!;
+    expect([reseeded.player1Id, reseeded.player2Id]).toContain(c);
+    expect([reseeded.player1Id, reseeded.player2Id]).not.toContain(b);
+  });
+
   it('rejects stale settings and makes initial playoff generation idempotent', async () => {
     let tournament = await createTournament({ name: 'Delayed playoff requests', format: Format.GROUPS_TO_BRACKET,
       players: names.slice(0, 4), groupCount: 2, qualifiers: [1, 1],

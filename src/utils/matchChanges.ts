@@ -4,7 +4,7 @@ import type { Bracket, DoubleElim, GroupStagePlayoffs, Match, SetScore, Tourname
 import { DEFAULT_MAX_SETS } from '../constants';
 import { getScoreWinner } from './scoreUtils';
 import { replayElimination } from './replayElimination';
-import { reseedPlayoffs } from './playoffLifecycle';
+import { getPlayoffState, reseedPlayoffs } from './playoffLifecycle';
 import { updateTournamentStatus } from './tournamentStatus';
 
 export type PlayoffSection = Exclude<keyof GroupStagePlayoffs, 'bracketType'>;
@@ -109,13 +109,14 @@ function applyScoreChange(tournament: Tournament, row: LocatedMatch, change: Exc
   const result = { matchId: match.id, winnerId: nextWinnerId, scores, walkover };
   if (row.elimination) replayElimination(row.elimination, result);
   else Object.assign(match, { winnerId: nextWinnerId, scores, walkover });
-  if (previousWinnerId !== nextWinnerId) {
-    if (tournament.format === Format.SWISS && previousWinnerId) {
-      removedRounds.push(...tournament.schedule.rounds.filter((round) => round.roundNumber > row.round).map((round) => round.roundNumber));
-      tournament.schedule.rounds = tournament.schedule.rounds.filter((round) => round.roundNumber <= row.round);
-    }
-    if (tournament.format === Format.GROUPS_TO_BRACKET && row.groupId) reseedPlayoffs(tournament);
+  if (previousWinnerId !== nextWinnerId && tournament.format === Format.SWISS && previousWinnerId) {
+    removedRounds.push(...tournament.schedule.rounds.filter((round) => round.roundNumber > row.round).map((round) => round.roundNumber));
+    tournament.schedule.rounds = tournament.schedule.rounds.filter((round) => round.roundNumber <= row.round);
   }
+  // Tiebreaks can reorder a group even when the winner stays the same. Such corrections reseed an
+  // unplayed draw right away; a played draw is kept until the user explicitly recalculates it.
+  if (tournament.format === Format.GROUPS_TO_BRACKET && row.groupId
+    && (previousWinnerId !== nextWinnerId || !getPlayoffState(tournament).locked)) reseedPlayoffs(tournament);
   return { previousWinnerId, nextWinnerId };
 }
 
