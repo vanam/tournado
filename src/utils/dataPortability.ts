@@ -34,10 +34,18 @@ const validateTournament: DocumentValidator = getValidator(tournamentSchema);
 const validatePlayer: DocumentValidator = getValidator(playerSchema);
 const validateGroup: DocumentValidator = getValidator(playerGroupSchema);
 
+/** Per-entity checks; records of other versions are left to RxDB schema migration. */
+export const isValidImportTournament = (t: Tournament): boolean =>
+  t.version !== TOURNAMENT_VERSION || (validateTournament(t).length === 0 && isValidTournament(t));
+export const isValidImportPlayer = (p: PlayerLibraryEntry): boolean =>
+  p.version !== PLAYER_VERSION || validatePlayer(p).length === 0;
+export const isValidImportGroup = (g: PlayerGroup): boolean =>
+  g.version !== GROUP_VERSION || validateGroup(g).length === 0;
+
 export function validateImportEntities(payload: ExportPayload): void {
-  if (payload.tournaments.some((t) => t.version === TOURNAMENT_VERSION && (validateTournament(t).length > 0 || !isValidTournament(t)))
-    || payload.players.some((p) => p.version === PLAYER_VERSION && validatePlayer(p).length > 0)
-    || payload.groups.some((g) => g.version === GROUP_VERSION && validateGroup(g).length > 0)) {
+  if (!payload.tournaments.every((entity) => isValidImportTournament(entity))
+    || !payload.players.every((entity) => isValidImportPlayer(entity))
+    || !payload.groups.every((entity) => isValidImportGroup(entity))) {
     throw new Error('Invalid import entity');
   }
 }

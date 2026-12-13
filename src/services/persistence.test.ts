@@ -601,18 +601,31 @@ describe('legacy data migration', () => {
     },
   );
 
-  it('does not mark invalid legacy data as migrated', async () => {
+  it('migrates valid legacy records and leaves invalid ones unmarked', async () => {
     localStorage.removeItem('tournado-rxdb-migrated-v2');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockLegacyDatabase({
       tournaments: {},
-      players: { broken: { id: 'broken' } },
+      players: { broken: { id: 'broken' }, valid: { id: 'legacy-valid', name: 'Valid', groupIds: [] } },
       groups: {},
     });
     try {
-      await expect(migrateFromOldDatabase(db)).rejects.toThrow(
-        'Invalid import entity',
-      );
+      await migrateFromOldDatabase(db);
+      expect(await db.players.findOne('legacy-valid').exec()).not.toBeNull();
+      expect(await db.players.findOne('broken').exec()).toBeNull();
       expect(localStorage.getItem('tournado-rxdb-migrated-v2')).toBeNull();
+    } finally {
+      warn.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('treats a legacy database without stores as empty', async () => {
+    localStorage.removeItem('tournado-rxdb-migrated-v2');
+    mockLegacyDatabase({});
+    try {
+      await migrateFromOldDatabase(db);
+      expect(localStorage.getItem('tournado-rxdb-migrated-v2')).toBe('1');
     } finally {
       vi.unstubAllGlobals();
     }

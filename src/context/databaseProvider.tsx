@@ -19,7 +19,10 @@ export const DatabaseProvider = ({ children, fallback }: DatabaseProviderProps):
     void (async (): Promise<void> => {
       try {
         const database = await getDatabase();
-        await migrateFromOldDatabase(database);
+        // Legacy migration is best effort: its failure must not lock users out of current data.
+        await migrateFromOldDatabase(database).catch((migrationError: unknown) => {
+          console.error('Legacy data migration failed', migrationError);
+        });
         if (!controller.signal.aborted) setDb(database);
       } catch (error_: unknown) {
         if (!controller.signal.aborted) {

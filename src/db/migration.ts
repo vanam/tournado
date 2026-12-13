@@ -5,7 +5,7 @@ import type {
   PlayerGroup,
 } from '../types/playerLibrary';
 import type { TournadoDatabase } from './collections';
-import { validateImportEntities, DATA_VERSION, TOURNAMENT_VERSION } from '../utils/dataPortability';
+import { isValidImportGroup, isValidImportPlayer, isValidImportTournament, TOURNAMENT_VERSION } from '../utils/dataPortability';
 import { normalizeTournament } from '../utils/tournamentCompatibility';
 
 const MIGRATION_KEY = 'tournado-rxdb-migrated-v2';
@@ -45,9 +45,10 @@ export function readOldDatabase(): Promise<OldData | null> {
         'groups',
         'playerLibrary',
       ].filter((name) => db.objectStoreNames.contains(name));
+      // A database without legacy stores holds nothing to migrate.
       if (stores.length === 0) {
         db.close();
-        reject(new Error('Unrecognized legacy database'));
+        resolve(null);
         return;
       }
       const tx = db.transaction(stores, 'readonly');
@@ -101,29 +102,34 @@ export function migrateFromOldDatabase(db: TournadoDatabase): Promise<void> {
   return migration;
 }
 
+/**
+ * Copies valid legacy records into RxDB. When any record is invalid, the migration stays
+ * unmarked so the preserved original data is offered again on the next load.
+ */
 async function performMigration(db: TournadoDatabase): Promise<void> {
   if (localStorage.getItem(MIGRATION_KEY)) return;
   const oldData = await readOldDatabase();
+  let skipped = 0;
   if (oldData) {
-    const tournaments = oldData.tournaments.map((t) => ({
+    const allTournaments = oldData.tournaments.map((t) => ({
       ...t,
       version: t.version ?? 1,
     }));
-    const players = oldData.players.map((p) => ({
+    const allPlayers = oldData.players.map((p) => ({
       ...p,
       version: p.version ?? 1,
     }));
-    const groups = oldData.groups.map((g) => ({
+    const allGroups = oldData.groups.map((g) => ({
       ...g,
       version: g.version ?? 1,
     }));
-    validateImportEntities({
-      version: DATA_VERSION,
-      exportedAt: '',
-      tournaments,
-      players,
-      groups,
-    });
+    // Invalid records are skipped so one bad record cannot block the rest.
+    const tournaments = allTournaments.filter((entity) => isValidImportTournament(entity));
+    const players = allPlayers.filter((entity) => isValidImportPlayer(entity));
+    const groups = allGroups.filter((entity) => isValidImportGroup(entity));
+    skipped = allTournaments.length - tournaments.length
+      + allPlayers.length - players.length
+      + allGroups.length - groups.length;
     const tournamentsDocs = await db.tournaments.find().exec();
     const existingTournaments = new Set(tournamentsDocs.map((d) => d.primary));
     const playersDocs = await db.players.find().exec();
@@ -147,6 +153,10 @@ async function performMigration(db: TournadoDatabase): Promise<void> {
       )
     )
       throw new Error('Legacy migration failed. Original data was preserved.');
+  }
+  if (skipped > 0) {
+    console.warn(`Skipped ${skipped} invalid legacy records. Original data was preserved.`);
+    return;
   }
   localStorage.setItem(MIGRATION_KEY, '1');
 }
