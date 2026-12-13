@@ -432,36 +432,40 @@ export function assignByeForRound(
   return standings.at(-1)?.playerId ?? null;
 }
 
-function pairRound(
-  unpaired: string[],
-  prevOpponents: Map<string, Set<string>>,
-  idGen: ReturnType<typeof createMatchIdGenerator>,
-  idPrefix: string,
-  _roundNumber: number
-): Match[] | null {
-  if (unpaired.length === 0) return [];
+/** Upper bound on pairing search steps per round; beyond it the rematch fallback is used. */
+const PAIRING_SEARCH_BUDGET = 200_000;
 
-  const first = unpaired[0];
-  if (!first) return null;
+interface PairingSearch {
+  ids: string[];
+  prevOpponents: Map<string, Set<string>>;
+  /** Player sets (bitmasks over `ids`) already proven to have no rematch-free pairing. */
+  failed: Set<bigint>;
+  steps: number;
+}
 
-  for (let i = 1; i < unpaired.length; i++) {
-    const partner = unpaired[i];
-    if (!partner) continue;
-    if (prevOpponents.get(first)?.has(partner)) continue;
+/**
+ * Pairs the players in `mask` (bits over `search.ids`, kept in standings order) without
+ * rematches, top-down. Returns index pairs, or null when none exists or the budget runs out.
+ */
+function pairRound(search: PairingSearch, mask: bigint): [number, number][] | null {
+  if (mask === 0n) return [];
+  if (search.failed.has(mask) || ++search.steps > PAIRING_SEARCH_BUDGET) return null;
 
-    const remaining = unpaired.filter((_, idx) => idx !== 0 && idx !== i);
-    const rest = pairRound(remaining, prevOpponents, idGen, idPrefix, _roundNumber);
-    if (rest !== null) {
-      return [
-        createMatch(idGen.nextId(idPrefix), {
-          player1Id: first,
-          player2Id: partner,
-        }),
-        ...rest,
-      ];
-    }
+  const { ids, prevOpponents } = search;
+  let first = 0;
+  while (!(mask & (1n << BigInt(first)))) first++;
+  const firstId = ids[first];
+  if (firstId === undefined) return null;
+
+  for (let i = first + 1; i < ids.length; i++) {
+    const bit = 1n << BigInt(i);
+    const partnerId = ids[i];
+    if (!(mask & bit) || partnerId === undefined || prevOpponents.get(firstId)?.has(partnerId)) continue;
+    const rest = pairRound(search, mask & ~bit & ~(1n << BigInt(first)));
+    if (rest !== null) return [[first, i], ...rest];
   }
 
+  if (search.steps <= PAIRING_SEARCH_BUDGET) search.failed.add(mask);
   return null;
 }
 
@@ -483,10 +487,20 @@ export function generateNextSwissRound(tournament: SwissTournament): Round {
       (id) => id !== byePlayerId && !prevOpponents.get(id)?.has(BYE_PLAYER_ID),
     ),
   ];
+  // Failed player sets do not depend on the BYE, so the search state is shared across candidates.
+  const ids = standings.map((row) => row.playerId);
+  const search: PairingSearch = { ids, prevOpponents, failed: new Set(), steps: 0 };
+  const everyone = (1n << BigInt(ids.length)) - 1n;
   for (const candidate of byeCandidates) {
-    const orderedIds = standings.map((row) => row.playerId).filter((id) => id !== candidate);
-    const paired = pairRound(orderedIds, prevOpponents, idGen, idPrefix, roundNumber);
-    if (paired !== null) return { roundNumber, byePlayerId: candidate, matches: paired };
+    const byeIndex = candidate === null ? -1 : ids.indexOf(candidate);
+    const paired = pairRound(search, byeIndex === -1 ? everyone : everyone & ~(1n << BigInt(byeIndex)));
+    if (paired !== null) {
+      const matches = paired.map(([a, b]) => createMatch(idGen.nextId(idPrefix), {
+        player1Id: ids[a] ?? null,
+        player2Id: ids[b] ?? null,
+      }));
+      return { roundNumber, byePlayerId: candidate, matches };
+    }
   }
 
   // Opponents are exhausted for every eligible BYE. Retain the preferred BYE for the fallback.

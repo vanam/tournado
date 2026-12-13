@@ -60,3 +60,17 @@ it.each([4, 5])('keeps the preferred BYE when fresh pairings are possible for %i
     expect(previous.get(match.player1Id!)?.has(match.player2Id!)).toBe(false);
   }
 });
+
+it('falls back quickly when no rematch-free pairing exists', () => {
+  // Odd halves that have already met every player of the other half cannot be paired fresh.
+  const players = Array.from({ length: 20 }, (_, i) => ({ id: `q${i}`, name: `Q${i}`, elo: 1500 }));
+  const odd = players.filter((_, i) => i % 2 === 0).slice(0, 9);
+  const rest = players.filter((player) => !odd.includes(player));
+  const matches = odd.flatMap((a, i) => rest.map((b, j) => ({
+    id: `sw${i * rest.length + j + 1}`, player1Id: a.id, player2Id: b.id, winnerId: a.id,
+    scores: [[3, 0]] satisfies [number, number][], dummy: false, walkover: false,
+  })));
+  const next = generateNextSwissRound({ ...tournament, players, schedule: { rounds: [{ roundNumber: 1, byePlayerId: null, matches }] } });
+  expect(next.matches).toHaveLength(10);
+  expect(new Set(next.matches.flatMap((match) => [match.player1Id, match.player2Id])).size).toBe(20);
+});
