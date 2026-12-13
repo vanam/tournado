@@ -35,7 +35,7 @@ export const ImportPlayersModal = ({
   const [activeTab, setActiveTab] = useState<'text' | 'groups'>('text');
   const [library, setLibrary] = useState<PlayerLibrary>({ groups: [], players: [] });
   const [selectedGroupId, setSelectedGroupId] = useState('');
-  const [selectedPlayerIds, setSelectedPlayerIds] = useState(new Set());
+  const [selectedPlayerIds, setSelectedPlayerIds] = useState(() => new Set<string>());
 
   useEffect(() => {
     if (open) {
