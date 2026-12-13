@@ -91,7 +91,8 @@ export function downloadJson(payload: ExportPayload): void {
   a.href = url;
   a.download = `tournado-export-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
-  URL.revokeObjectURL(url);
+  // Some browsers start the download asynchronously, so the URL must outlive click().
+  setTimeout(() => { URL.revokeObjectURL(url); }, 1000);
 }
 
 export function parseExportFile(text: string): ExportPayload | null {
