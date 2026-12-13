@@ -604,7 +604,7 @@ describe('legacy data migration', () => {
         groupIds: [],
         ...(version === 5 ? { version: 1 } : {}),
       };
-      const existing = await createPlayer('Keep newer edits');
+      const existing = await createPlayer(`Keep newer edits ${version}`);
       const sourcePlayers = [
         player,
         { ...existing, name: 'Stale legacy value' },
@@ -659,5 +659,12 @@ describe('legacy data migration', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('player library names', () => {
+  it('rejects a case-insensitive duplicate when creating a player', async () => {
+    await createPlayer('Unique Alice');
+    await expect(createPlayer(' unique alice ')).rejects.toThrow('players.errorUnique');
   });
 });

@@ -79,6 +79,7 @@ export const PlayerLibraryPage = (): ReactElement => {
   const [newPlayerName, setNewPlayerName] = useState('');
   const [newPlayerElo, setNewPlayerElo] = useState('');
   const [newPlayerEloError, setNewPlayerEloError] = useState(false);
+  const [newPlayerNameError, setNewPlayerNameError] = useState('');
   const [newPlayerGroupIds, setNewPlayerGroupIds] = useState<string[]>([]);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [editingPlayerName, setEditingPlayerName] = useState('');
@@ -227,7 +228,12 @@ export const PlayerLibraryPage = (): ReactElement => {
       setNewPlayerEloError(true);
       return;
     }
-    void createPlayer(trimmed, eloNum, newPlayerGroupIds).then(reloadLibrary);
+    const lower = trimmed.toLowerCase();
+    if (library.players.some((p) => p.name.toLowerCase() === lower)) {
+      setNewPlayerNameError(t('players.errorUnique'));
+      return;
+    }
+    void createPlayer(trimmed, eloNum, newPlayerGroupIds, t).then(reloadLibrary);
     setNewPlayerName('');
     setNewPlayerElo('');
     setNewPlayerEloError(false);
@@ -378,13 +384,18 @@ export const PlayerLibraryPage = (): ReactElement => {
             {t('playerLibrary.addPlayer')}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Input
-              value={newPlayerName}
-              onChange={(e) => { setNewPlayerName(e.target.value); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleAddPlayer(); }}
-              placeholder={t('playerLibrary.playerName')}
-              className="h-8 text-sm w-48"
-            />
+            <div className="flex flex-col gap-0.5">
+              <Input
+                value={newPlayerName}
+                onChange={(e) => { setNewPlayerName(e.target.value); setNewPlayerNameError(''); }}
+                onKeyDown={(e) => { if (e.key === 'Enter') handleAddPlayer(); }}
+                placeholder={t('playerLibrary.playerName')}
+                className={`h-8 text-sm w-48${newPlayerNameError ? ' border-[var(--color-accent)]' : ''}`}
+              />
+              {newPlayerNameError && (
+                <span className="text-xs text-[var(--color-accent)]">{newPlayerNameError}</span>
+              )}
+            </div>
             <div className="flex flex-col gap-0.5">
               <Input
                 value={newPlayerElo}

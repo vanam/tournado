@@ -51,6 +51,10 @@ export const ImportPlayersModal = ({
     }
   }, [open, t]);
 
+  const existingLower = new Set(existingNames.map((name) => name.toLowerCase()));
+  // Matches parseBulkInput, which also treats names case-insensitively.
+  const isExisting = (name: string): boolean => existingLower.has(name.toLowerCase());
+
   function handleImport(): void {
     const { parsed, errors: parseErrors } = parseBulkInput(text, existingNames);
     const newErrors: ParseError[] = parseErrors.map((e) => ({ line: e.line, msg: t(e.msgKey) }));
@@ -80,7 +84,7 @@ export const ImportPlayersModal = ({
     for (const pid of selectedPlayerIds) {
       const player = library.players.find((p) => p.id === pid);
       if (player === undefined) continue;
-      if (existingNames.includes(player.name)) continue;
+      if (isExisting(player.name)) continue;
       playersToImport.push({
         name: player.name,
         ...(player.elo !== undefined && { elo: player.elo }),
@@ -127,7 +131,7 @@ export const ImportPlayersModal = ({
     setErrors([]);
   }
 
-  const availableGroupPlayers = groupPlayers.filter((p) => !existingNames.includes(p.name));
+  const availableGroupPlayers = groupPlayers.filter((p) => !isExisting(p.name));
   const allAvailableSelected =
     availableGroupPlayers.length > 0 &&
     availableGroupPlayers.every((p) => selectedPlayerIds.has(p.id));
@@ -223,7 +227,7 @@ export const ImportPlayersModal = ({
                     )}
                     <div className="max-h-48 overflow-y-auto space-y-1 border border-[var(--color-border-soft)] rounded-md p-2">
                       {groupPlayers.map((player) => {
-                        const alreadyAdded = existingNames.includes(player.name);
+                        const alreadyAdded = isExisting(player.name);
                         return (
                           <label
                             key={player.id}

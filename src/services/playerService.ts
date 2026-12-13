@@ -31,11 +31,28 @@ export async function listPlayers(groupId?: string): Promise<PlayerLibraryEntry[
   return players;
 }
 
-export async function createPlayer(name: string, elo?: number, groupIds: string[] = []): Promise<PlayerLibraryEntry> {
+/** Library names are unique case-insensitively; `exceptId` skips the player being renamed. */
+async function assertUniqueName(name: string, translate: (key: string) => string, exceptId?: string): Promise<void> {
+  const db = await getDatabase();
+  const docs = await db.players.find().exec();
+  const lower = name.toLowerCase();
+  if (docs.some((doc) => doc.id !== exceptId && doc.name.toLowerCase() === lower)) {
+    throw new Error(translate('players.errorUnique'));
+  }
+}
+
+export async function createPlayer(
+  name: string,
+  elo?: number,
+  groupIds: string[] = [],
+  translate: (key: string) => string = (k) => k,
+): Promise<PlayerLibraryEntry> {
+  const trimmedName = name.trim();
+  await assertUniqueName(trimmedName, translate);
   const db = await getDatabase();
   const player: PlayerLibraryEntry = {
     id: crypto.randomUUID(),
-    name,
+    name: trimmedName,
     version: PLAYER_VERSION,
     groupIds,
   };
@@ -55,13 +72,7 @@ export async function updatePlayer(
 
   if (patch.name !== undefined) {
     const trimmedName = patch.name.trim();
-    const allDocs = await db.players.find().exec();
-    const isDuplicate = allDocs.some(
-      (p) => p.toJSON().id !== id && (p.toJSON() as PlayerLibraryEntry).name.toLowerCase() === trimmedName.toLowerCase()
-    );
-    if (isDuplicate) {
-      throw new Error(translate('players.errorUnique'));
-    }
+    await assertUniqueName(trimmedName, translate, id);
     patch = { ...patch, name: trimmedName };
   }
 
