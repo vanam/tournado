@@ -1,5 +1,7 @@
 import { getTournamentPlayoffs, setTournamentPlayoffs } from './tournamentCompatibility';
+import { ScoreMode } from '../types';
 import type { BracketType, GroupStagePlayoffs, GroupsToBracketTournament } from '../types';
+import { DEFAULT_MAX_SETS } from '../constants';
 import { getBracketParticipantAtSeed } from './bracketUtils';
 import { buildGroupStagePlayoffs, getGroupAdvancers, isGroupStageComplete } from './groupStageUtils';
 import { ensureParticipants, getParticipantPlayers } from './participantUtils';
@@ -33,11 +35,17 @@ export function getPlayoffState(tournament: GroupsToBracketTournament): {
   return { playoffs, ready, locked, needsGeneration: ready && !playoffs };
 }
 
+/** Group standings scoring, with the same defaults the group stage view uses. */
+export function getGroupStageScoring(tournament: GroupsToBracketTournament): { scoringMode: ScoreMode; maxSets: number } {
+  return {
+    scoringMode: tournament.scoringMode ?? ScoreMode.SETS,
+    maxSets: tournament.groupStageMaxSets ?? tournament.maxSets ?? DEFAULT_MAX_SETS,
+  };
+}
+
 function buildPlayoffs(tournament: GroupsToBracketTournament): GroupStagePlayoffs {
   const players = getParticipantPlayers(tournament.players, ensureParticipants(tournament.players, tournament.participants));
-  return buildGroupStagePlayoffs(tournament.groupStage, players, {
-    scoringMode: tournament.scoringMode, maxSets: tournament.groupStageMaxSets ?? tournament.maxSets,
-  });
+  return buildGroupStagePlayoffs(tournament.groupStage, players, getGroupStageScoring(tournament));
 }
 
 /** Initial generation never replaces an existing draw, even after a delayed request. */
@@ -54,9 +62,7 @@ export function changePlayoffSettings(tournament: GroupsToBracketTournament, set
 
 function getAdvancers(tournament: GroupsToBracketTournament): { main: string[]; consolation: string[] } {
   const players = getParticipantPlayers(tournament.players, ensureParticipants(tournament.players, tournament.participants));
-  const result = getGroupAdvancers(tournament.groupStage, players, {
-    scoringMode: tournament.scoringMode, maxSets: tournament.groupStageMaxSets ?? tournament.maxSets,
-  });
+  const result = getGroupAdvancers(tournament.groupStage, players, getGroupStageScoring(tournament));
   return { main: result.mainWithLucky.map((player) => player.id), consolation: result.consolation.map((player) => player.id) };
 }
 

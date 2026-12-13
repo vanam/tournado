@@ -1,6 +1,6 @@
 import { normalizeTournament } from '../utils/tournamentCompatibility';
 import { getDatabase } from '../db';
-import { ensurePlayoffs, changePlayoffSettings } from '../utils/playoffLifecycle';
+import { ensurePlayoffs, changePlayoffSettings, getGroupStageScoring } from '../utils/playoffLifecycle';
 import type { PlayoffSettings } from '../utils/playoffLifecycle';
 export { PlayoffSettingsLockedError } from '../utils/playoffLifecycle';
 import {
@@ -39,10 +39,7 @@ export async function getAdvancers(
   const advancers = getGroupAdvancers(
     tournament.groupStage,
     participantPlayers,
-    {
-      scoringMode: tournament.scoringMode,
-      maxSets: tournament.groupStageMaxSets ?? tournament.maxSets,
-    },
+    getGroupStageScoring(tournament),
   );
 
   return advancers;
