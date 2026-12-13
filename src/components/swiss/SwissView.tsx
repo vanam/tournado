@@ -19,6 +19,7 @@ import { generateNextRound } from '../../services/swissService';
 import { Format, ScoreMode } from '../../types';
 import type { Match, SwissTournament } from '../../types';
 import { Button } from '@/components/ui/Button';
+import { showToast } from '../../utils/toastUtils';
 
 type SwissTab = 'standings' | 'schedule' | 'results';
 
@@ -28,6 +29,7 @@ export const SwissView = (): ReactElement | null => {
   const { tournament, reloadTournament } = useTypedTournament<SwissTournament>(Format.SWISS);
   const [tab, setTab] = useState<SwissTab>('standings');
   const [editingMatch, setEditingMatch] = useState<Match | null>(null);
+  const [generating, setGenerating] = useState(false);
   const { t } = useTranslation();
 
   if (!tournament) return null;
@@ -54,8 +56,13 @@ export const SwissView = (): ReactElement | null => {
 
 
 
+  // The button stays disabled while a round is generated, so a double click cannot fire twice.
   function handleGenerateNextRound(): void {
-    void generateNextRound(tournamentId).then(reloadTournament);
+    setGenerating(true);
+    void generateNextRound(tournamentId)
+      .then(reloadTournament)
+      .catch(() => { showToast({ message: t('api.errorSave') }); })
+      .finally(() => { setGenerating(false); });
   }
 
   return (
@@ -88,7 +95,7 @@ export const SwissView = (): ReactElement | null => {
           </div>
           {canGenerate && (
             <div className="mt-4">
-              <Button onClick={handleGenerateNextRound}>
+              <Button onClick={handleGenerateNextRound} disabled={generating}>
                 {t('swiss.generateNextRound', { n: currentRound + 1 })}
               </Button>
             </div>
