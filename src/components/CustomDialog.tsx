@@ -1,6 +1,5 @@
-import * as React from 'react';
 import { useEffect } from 'react';
-import type { ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { Dialog } from '@/components/ui/Dialog';
 import { useModalStack } from '../hooks/useModalStack';
 
@@ -30,7 +29,7 @@ export const CustomDialog = ({
   onPrimaryAction,
   primaryActionDisabled,
   children,
-}: Readonly<CustomDialogProps>): React.JSX.Element => {
+}: Readonly<CustomDialogProps>): JSX.Element => {
   const { isTopModal } = useModalStack();
 
   useEffect(() => {

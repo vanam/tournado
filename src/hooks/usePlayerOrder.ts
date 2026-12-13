@@ -36,8 +36,6 @@ export function usePlayerOrder(
   function shufflePlayers(): void {
     const shuffled = [...players];
     for (let i = shuffled.length - 1; i > 0; i--) {
-      // Weak random shuffle is fine here since it's just for tournament seeding and not security-sensitive
-      // eslint-disable-next-line sonarjs/pseudo-random
       const j = Math.floor(Math.random() * (i + 1));
       const a = shuffled[i];
       const b = shuffled[j];
