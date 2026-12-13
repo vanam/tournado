@@ -1,38 +1,33 @@
 import { getTournamentPlayoffs } from './tournamentCompatibility';
 import { Format, BracketType } from '../types';
 import { ensureParticipants } from './participantUtils';
-import { getDoubleElimWinner } from './doubleElimUtils';
-import type { DoubleElim, Tournament, Group, GroupStage } from '../types';
+import { generateDoubleElim, getDoubleElimWinner } from './doubleElimUtils';
+import type { Bracket, DoubleElim, Tournament, Group, GroupStage } from '../types';
 import type { Match } from '../types/core';
-import { nextPowerOf2 } from './bracketUtils';
+import { generateBracket, nextPowerOf2 } from './bracketUtils';
 
-function singleElimMatchCount(bracketSize: number): number {
-  return bracketSize >= 4 ? bracketSize : bracketSize - 1;
-}
-
-function doubleElimMatchCount(bracketSize: number): number {
-  return 2 * bracketSize - 1;
-}
-
+/** Entrant counts follow the same clamping and lucky-loser rules as getGroupAdvancers. */
 function estimatePlayoffMatchCount(groupStage: GroupStage): number {
   const { settings, groups } = groupStage;
-  const totalPlayers = groups.reduce((sum, g) => sum + g.playerIds.length, 0);
-  const mainCount = settings.qualifiers.reduce((sum, q) => sum + q, 0);
-  const bracketSize = nextPowerOf2(Math.max(2, mainCount));
-  const bracketType = settings.bracketType ?? BracketType.SINGLE_ELIM;
+  const sizes = groups.map((group) => group.playerIds.length);
+  const qualifierCount = sizes.reduce((sum, size, i) => sum + Math.min(Math.max(0, Number(settings.qualifiers[i]) || 0), size), 0);
+  const nonQualifierCount = sizes.reduce((sum, size) => sum + size, 0) - qualifierCount;
+  const luckyCount = Math.min(nextPowerOf2(qualifierCount || 1) - qualifierCount, nonQualifierCount);
+  const doubleElim = settings.bracketType === BracketType.DOUBLE_ELIM;
+  // Counts the matches of a placeholder draw, exactly as a generated draw is counted below.
+  const countFor = (entrants: number): number => {
+    if (entrants < 2) return 0;
+    const players = Array.from({ length: entrants }, (_, i) => ({ id: `estimate-${i}`, name: '' }));
+    return doubleElim ? doubleElimMatches(generateDoubleElim(players)).length : bracketMatches(generateBracket(players)).length;
+  };
+  const consolationCount = settings.consolation ? nonQualifierCount - luckyCount : 0;
+  return countFor(qualifierCount + luckyCount) + countFor(consolationCount);
+}
 
-  const countForSize = (size: number): number =>
-    bracketType === BracketType.SINGLE_ELIM ? singleElimMatchCount(size) : doubleElimMatchCount(size);
-
-  const mainMatchCount = bracketSize >= 2 ? countForSize(bracketSize) : 0;
-
-  const consolationCount = settings.consolation ? totalPlayers - bracketSize : 0;
-  const consolationBracketSize = consolationCount >= 2 ? nextPowerOf2(consolationCount) : 0;
-  const consolationMatchCount = consolationBracketSize >= 2 ? countForSize(consolationBracketSize) : 0;
-
-  const total = mainMatchCount + consolationMatchCount;
-
-  return total;
+function bracketMatches(bracket: Bracket): Match[] {
+  const matches = bracket.rounds.flat();
+  if (bracket.thirdPlaceMatch) matches.push(bracket.thirdPlaceMatch);
+  return matches.filter((match) => !match.dummy);
 }
 
 function doubleElimMatches(bracket: DoubleElim): Match[] {
@@ -86,27 +81,12 @@ export function computeTournamentProgress(tournament: Tournament): { completed: 
       const playoffMatches: Match[] = [];
 
       if (playoffs != null) {
-        if (playoffs.mainBracket != null) {
-          playoffMatches.push(...playoffs.mainBracket.rounds.flat());
-          if (playoffs.mainBracket.thirdPlaceMatch != null) {
-            playoffMatches.push(playoffs.mainBracket.thirdPlaceMatch);
-          }
-        }
-        if (playoffs.mainDoubleElim != null) {
-          playoffMatches.push(...doubleElimMatches(playoffs.mainDoubleElim));
-        }
-        if (playoffs.consolationBracket != null) {
-          playoffMatches.push(...playoffs.consolationBracket.rounds.flat());
-          if (playoffs.consolationBracket.thirdPlaceMatch != null) {
-            playoffMatches.push(playoffs.consolationBracket.thirdPlaceMatch);
-          }
-        }
-        if (playoffs.consolationDoubleElim != null) {
-          playoffMatches.push(...doubleElimMatches(playoffs.consolationDoubleElim));
-        }
+        if (playoffs.mainBracket != null) playoffMatches.push(...bracketMatches(playoffs.mainBracket));
+        if (playoffs.mainDoubleElim != null) playoffMatches.push(...doubleElimMatches(playoffs.mainDoubleElim));
+        if (playoffs.consolationBracket != null) playoffMatches.push(...bracketMatches(playoffs.consolationBracket));
+        if (playoffs.consolationDoubleElim != null) playoffMatches.push(...doubleElimMatches(playoffs.consolationDoubleElim));
 
-        const nonDummyPlayoff = playoffMatches.filter(m => !m.dummy);
-        const allMatches = [...groupMatches, ...nonDummyPlayoff];
+        const allMatches = [...groupMatches, ...playoffMatches];
         return {
           total: allMatches.length,
           completed: allMatches.filter(m => m.winnerId !== null).length,

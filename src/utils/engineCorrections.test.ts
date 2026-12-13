@@ -5,8 +5,9 @@ import { generateDoubleElim, advanceDoubleElim } from './doubleElimUtils';
 import { buildRoundRobinResults } from './resultsUtils';
 import { generateSchedule } from './roundRobinUtils';
 import { computeTournamentProgress } from './progressUtils';
-import { Format, ScoreMode } from '../types';
-import type { Player, SwissTournament, DoubleElimTournament } from '../types';
+import { buildGroupStagePlayoffs, createGroupStage } from './groupStageUtils';
+import { BracketType, Format, ScoreMode } from '../types';
+import type { Player, SwissTournament, DoubleElimTournament, GroupsToBracketTournament } from '../types';
 
 const players: Player[] = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, name: `Player ${i}` }));
 
@@ -58,5 +59,15 @@ describe('tournament corrections', () => {
     const progress = computeTournamentProgress(tournament);
     expect(doubleElim.finals.grandFinal.winnerId).not.toBeNull();
     expect(progress.completed).toBe(progress.total);
+  });
+
+  it.each([BracketType.SINGLE_ELIM, BracketType.DOUBLE_ELIM])('estimates the %s playoff size the generated draw will have', (bracketType) => {
+    // Qualifiers exceed the group sizes, so only 4 players advance, not 6.
+    const groupStage = createGroupStage(players.slice(0, 4), { groupCount: 2, qualifiers: [3, 3], consolation: true, bracketType },
+      [{ id: 'a', name: 'A', playerIds: ['p0', 'p1'] }, { id: 'b', name: 'B', playerIds: ['p2', 'p3'] }]);
+    const tournament: GroupsToBracketTournament = { id: 'groups', version: 1, name: 'Groups', createdAt: '', format: Format.GROUPS_TO_BRACKET, players: players.slice(0, 4), groupStage };
+    const estimated = computeTournamentProgress(tournament).total;
+    tournament.groupStagePlayoffs = buildGroupStagePlayoffs(groupStage, tournament.players);
+    expect(estimated).toBe(computeTournamentProgress(tournament).total);
   });
 });
